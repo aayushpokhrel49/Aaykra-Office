@@ -1,0 +1,25 @@
+[package]
+name = "office-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aaykra-office"
+path = "src/main.rs"
+
+[dependencies]
+gpui.workspace = true
+office-core.workspace = true
+office-canvas.workspace = true
+office-ui.workspace = true
+office-io.workspace = true
+editor-writer.workspace = true
+editor-calc.workspace = true
+editor-slides.workspace = true
+editor-pdf.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true

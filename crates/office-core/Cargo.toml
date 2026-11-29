@@ -1,0 +1,10 @@
+[package]
+name = "office-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui.workspace = true
+serde.workspace = true
+thiserror.workspace = true

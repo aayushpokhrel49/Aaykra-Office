@@ -1,0 +1,13 @@
+[package]
+name = "editor-slides"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui.workspace = true
+office-core.workspace = true
+office-canvas.workspace = true
+office-ui.workspace = true
+office-io.workspace = true
+smallvec.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "office-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui.workspace = true
+office-core.workspace = true
+smallvec.workspace = true

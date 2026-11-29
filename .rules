@@ -1,0 +1,56 @@
+# Strict Engineering & UI Rules — Rust All-in-One Office & PDF Suite (GPUI)
+
+You MUST obey every rule in this document when generating or modifying code in this repository.
+
+---
+
+## 1. Forbidden Patterns (Hard Rejections)
+
+1. **NO Panics in Library or UI Code:**
+   - Never use `.unwrap()`, `.expect()`, `panic!()`, `todo!()`, `unimplemented!()`, or unchecked indexing (`arr[idx]`) on file inputs, user coordinates, or cell references.
+   - Return `Result<T, E>` (`thiserror` in library crates, `anyhow` in `office-app`) and surface non-fatal errors in a non-blocking UI notification toast.
+2. **NO `div()`-Per-Cell or `div()`-Per-Line Rendering:**
+   - Never render spreadsheet grids or multi-page documents by spawning thousands of `div()` elements.
+   - `editor-calc` must render visible cells inside a single GPUI `canvas()` element using `window.paint_quad`, `window.paint_path`, and `window.text_system().shape_line`, mounting at most ONE active inline text input over the currently edited cell.
+   - Long vertical lists (PDF page thumbnails, slide thumbnails, recent files) must use `gpui::uniform_list`.
+3. **NO Blocking Work on the Foreground UI Thread:**
+   - Never perform disk I/O, OOXML/PDF parsing, PDF page rasterization, or large spreadsheet recalculations inside `Render::render()` or foreground click handlers.
+   - Always offload heavy work via `cx.background_executor().spawn(...)` inside `cx.spawn(...)` and call `cx.notify()` on completion.
+4. **NO Cross-Editor Coupling or Code Duplication:**
+   - Never duplicate 2D shape/text-box selection, dragging, or resizing logic in `editor-slides` or `editor-pdf`—implement it once in `office-canvas`.
+   - Never import `egui`, `iced`, or `tauri` crates; this project is strictly pure Rust + GPUI.
+
+---
+
+## 2. UI Similarity, Craft & Ergonomics Rules
+
+1. **Shared Chrome Across All Editors:**
+   - Never build custom top toolbars or status bars inside individual `editor-*` crates. Every editor must plug into `office-ui`'s unified Tab Bar, Contextual Ribbon, Sidebar Rail, and Status Bar via `office_core::EditorView`.
+2. **Strict Design Token & Spacing Discipline:**
+   - Never hardcode RGB/Hex colors inside component views—always read colors from `office_core::Theme` so Light and Dark themes switch instantaneously and uniformly.
+   - Adhere strictly to `4px`-grid spacing (`4px`, `8px`, `12px`, `16px`) and standard element heights (`38px` tab bar, `76px` ribbon, `26px` status bar).
+3. **Consistent Interactive States & Keyboard Discoverability:**
+   - Every clickable toolbar button, tab, and card must define explicit `hover`, `active` (pressed), `selected` (toggled on, e.g., Bold active), and `disabled` visual states.
+   - Every Ribbon button must display a clean hover tooltip containing its action name and keyboard shortcut (e.g., `Bold (Ctrl+B)`).
+4. **Focus & Shortcut Routing:**
+   - Every editor view must hold a `gpui::FocusHandle` and attach `.track_focus(&self.focus_handle)` to its root container so keyboard shortcuts route accurately to the active split pane.
+   - Every mutating `Command` must mark the active tab dirty (`is_dirty = true`) and prompt before closing unsaved work.
+
+---
+
+## 3. Memory & 120 FPS GPU Performance Rules
+
+1. **Bounded Texture & Layout Caches:**
+   - Cache rasterized PDF pages as `Arc<gpui::RenderImage>` keyed by `(page_index, zoom_bucket)` inside an `lru::LruCache`, and explicitly call `window.drop_image(...)` when evicting textures so VRAM stays bounded on 500+ page PDFs.
+   - Cache shaped `ShapedLine` text layouts per paragraph/cell; invalidate only when text, font styling, or wrap width changes.
+2. **Sparse Data Structures:**
+   - Store spreadsheet cells in a sparse `HashMap<(u32, u32), Cell>`—never allocate dense 2D arrays for empty cells.
+   - Detect circular formula references (`A1 -> B1 -> A1`) during topological DAG evaluation and display `#CYCLE!` instead of recursing infinitely.
+
+---
+
+## 4. Verification Protocol
+
+1. Inspect existing crate traits, GPUI APIs, and `Cargo.toml` dependencies before writing code.
+2. Write complete, self-contained implementations—never leave `// TODO` stubs or unwired buttons.
+3. Run `cargo check --workspace` (and `cargo clippy --workspace`) after every change and resolve all errors and warnings before finishing your turn.

@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/office-core",
+    "crates/office-canvas",
+    "crates/office-ui",
+    "crates/office-io",
+    "crates/editor-writer",
+    "crates/editor-calc",
+    "crates/editor-slides",
+    "crates/editor-pdf",
+    "crates/office-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.90"
+authors = ["Aaykra Office"]
+
+[workspace.dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["x11"] }
+office-core = { path = "crates/office-core" }
+office-canvas = { path = "crates/office-canvas" }
+office-ui = { path = "crates/office-ui" }
+office-io = { path = "crates/office-io" }
+editor-writer = { path = "crates/editor-writer" }
+editor-calc = { path = "crates/editor-calc" }
+editor-slides = { path = "crates/editor-slides" }
+editor-pdf = { path = "crates/editor-pdf" }
+
+anyhow = "1.0"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "6"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+lru = "0.16"
+quick-xml = "0.37"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = "1"
+thiserror = "2"
+unicode-segmentation = "1"
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
+
+[profile.dev]
+debug = 0
+incremental = true
+
+[profile.dev.package."*"]
+debug = 0
