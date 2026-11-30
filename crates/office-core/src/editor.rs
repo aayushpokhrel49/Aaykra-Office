@@ -173,9 +173,8 @@ pub trait EditorView {
     fn stats(&self) -> EditorStats;
     fn focus_handle(&self) -> FocusHandle;
 
-    fn request_focus(&self, window: &mut Window, cx: &mut App) {
+    fn request_focus(&self, window: &mut Window, _cx: &mut App) {
         window.focus(&self.focus_handle());
-        cx.notify();
     }
 
     fn has_sidebar(&self) -> bool {

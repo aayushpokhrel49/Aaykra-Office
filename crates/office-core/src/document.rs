@@ -1144,7 +1144,7 @@ impl Workbook {
 
 static EMPTY_SHEET: std::sync::LazyLock<Sheet> = std::sync::LazyLock::new(|| Sheet::new("Sheet1"));
 
-pub fn column_label(mut col: u32) -> String {
+pub fn column_label(col: u32) -> String {
     // Spreadsheet columns are 1-based in the user-facing label.
     let mut label = String::new();
     let mut value = col.saturating_add(1);

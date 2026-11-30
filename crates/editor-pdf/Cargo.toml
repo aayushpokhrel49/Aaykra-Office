@@ -12,3 +12,4 @@ office-ui.workspace = true
 office-io.workspace = true
 lru.workspace = true
 smallvec.workspace = true
+image.workspace = true

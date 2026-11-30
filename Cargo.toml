@@ -35,7 +35,9 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
 flate2 = "1"
+hayro = "0.9"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+lopdf = { version = "0.47", default-features = false }
 lru = "0.16"
 quick-xml = "0.37"
 serde = { version = "1", features = ["derive"] }
@@ -51,3 +53,6 @@ incremental = true
 
 [profile.dev.package."*"]
 debug = 0
+
+[patch.crates-io]
+xattr = { path = "vendor/xattr" }
