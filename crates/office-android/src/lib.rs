@@ -89,7 +89,7 @@ fn with_document<T>(
 }
 
 /// Library version string.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_version<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -101,7 +101,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_version<'local>(
 ///
 /// Returns a positive handle, or a negative error code. Call `lastError` for
 /// the human-readable message.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_open<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -154,7 +154,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_open<'local>(
 }
 
 /// Document kind: 0 = Writer, 1 = Calc, 2 = Slides, 3 = PDF.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_kind<'local>(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -166,7 +166,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_kind<'local>(
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_title<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -176,7 +176,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_title<'local>(
     write_string(&mut env, &title)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_pageCount<'local>(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -195,7 +195,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_pageCount<'local>(
 
 /// Extract plain text for one page/sheet/slide. Writer ignores the page index
 /// and returns the whole document.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_pageText<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -255,7 +255,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_pageText<'local>(
 }
 
 /// Convert an open document to PDF and write it to `out_path`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_exportPdf<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -289,11 +289,14 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_exportPdf<'local>(
             ERR_IO
         })
     });
-    result.unwrap_or(ERR_INVALID_HANDLE)
+    match result {
+        Ok(()) => 0,
+        Err(code) => code,
+    }
 }
 
 /// Save an open document in its native format (or another supported format).
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_saveAs<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -338,11 +341,14 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_saveAs<'local>(
             ERR_IO
         })
     });
-    result.unwrap_or(ERR_INVALID_HANDLE)
+    match result {
+        Ok(()) => 0,
+        Err(code) => code,
+    }
 }
 
 /// The most recent error message, or an empty byte array.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_lastError<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -354,7 +360,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_lastError<'local>(
     write_string(&mut env, &message)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_close<'local>(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -367,7 +373,7 @@ pub extern "system" fn Java_com_aaykra_office_OfficeBridge_close<'local>(
 
 /// Convert one or more JPEG/PNG images into an A4 PDF. `images` is a JSON
 /// array of base64 strings: `["<base64>", ...]`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_aaykra_office_OfficeBridge_imagesToPdf<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
