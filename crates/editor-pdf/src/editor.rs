@@ -69,6 +69,7 @@ pub struct PdfEditorModel {
     pub current_page: usize,
     pub zoom: f32,
     pub scroll_offset: DocPoint,
+    pub viewport_size: DocSize,
 }
 
 impl PdfEditorModel {
@@ -79,6 +80,7 @@ impl PdfEditorModel {
             current_page: 0,
             zoom: 1.0,
             scroll_offset: DocPoint::new(0.0, 0.0),
+            viewport_size: DocSize::new(800.0, 600.0),
         }
     }
 
@@ -98,6 +100,20 @@ impl PdfEditorModel {
             self.current_page = self.current_page.min(count - 1);
         }
     }
+}
+
+/// Snapshot of the editor state for rendering. Contains only the data needed for painting.
+#[derive(Clone)]
+pub struct PdfViewSnapshot {
+    pub document: PdfDocument,
+    pub annotations: Vec<PdfAnnotation>,
+    pub current_page: usize,
+    pub zoom: f32,
+    pub scroll_offset: DocPoint,
+    pub tool: PdfTool,
+    pub active_highlight: Option<(DocPoint, DocRect)>,
+    pub active_ink: Option<Vec<DocPoint>>,
+    pub pending_note: Option<DocPoint>,
 }
 
 /// The authoritative mutable state for a single PDF document tab.
@@ -320,9 +336,7 @@ impl PdfEditor {
         RibbonSpec {
             tabs: vec![
                 // Home tab
-                RibbonTab {
-                    label: "Home".into(),
-                    groups: vec![
+                RibbonTab::new("home", "Home", vec![
                         RibbonGroup {
                             label: "Clipboard".into(),
                             buttons: vec![
@@ -394,11 +408,9 @@ impl PdfEditor {
                             ],
                         },
                     ],
-                },
+                ),
                 // View tab
-                RibbonTab {
-                    label: "View".into(),
-                    groups: vec![
+                RibbonTab::new("view", "View", vec![
                         RibbonGroup {
                             label: "Navigation".into(),
                             buttons: vec![
@@ -455,11 +467,9 @@ impl PdfEditor {
                             ],
                         },
                     ],
-                },
+                ),
                 // Annotations tab
-                RibbonTab {
-                    label: "Annotations".into(),
-                    groups: vec![
+                RibbonTab::new("annotations", "Annotations", vec![
                         RibbonGroup {
                             label: "Create".into(),
                             buttons: vec![
@@ -496,7 +506,7 @@ impl PdfEditor {
                             ],
                         },
                     ],
-                },
+                ),
             ],
         }
     }
@@ -504,8 +514,28 @@ impl PdfEditor {
 
 impl Render for PdfEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Update viewport size in state
+        self.state.update(cx, |state, cx| {
+            state.model.viewport_size = DocSize::new(
+                f32::from(window.bounds().size.width),
+                f32::from(window.bounds().size.height),
+            );
+        });
         let state = self.state.read(cx);
-        let theme = cx.theme();
+        let theme = office_ui::active_theme(cx);
+
+        // Build a snapshot for rendering
+        let snapshot = PdfViewSnapshot {
+            document: state.model.document.clone(),
+            annotations: state.model.annotations.clone(),
+            current_page: state.model.current_page,
+            zoom: state.model.zoom,
+            scroll_offset: state.model.scroll_offset,
+            tool: state.tool,
+            active_highlight: state.active_highlight,
+            active_ink: state.active_ink.clone(),
+            pending_note: state.pending_note,
+        };
 
         div()
             .id("pdf-editor")
@@ -514,8 +544,35 @@ impl Render for PdfEditor {
             .size_full()
             .bg(theme.bg_app)
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(Self::on_action))
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_action(cx.listener(|this, _: &NextPage, _, cx| { this.next_page(cx); }))
+            .on_action(cx.listener(|this, _: &PrevPage, _, cx| { this.prev_page(cx); }))
+            .on_action(cx.listener(|this, _: &FirstPage, _, cx| { this.first_page(cx); }))
+            .on_action(cx.listener(|this, _: &LastPage, _, cx| { this.last_page(cx); }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| { this.zoom_in(cx); }))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| { this.zoom_out(cx); }))
+            .on_action(cx.listener(|this, _: &ZoomReset, _, cx| { this.zoom_reset(cx); }))
+            .on_action(cx.listener(|this, _: &ZoomFitPage, _, cx| { this.zoom_fit_page(cx); }))
+            .on_action(cx.listener(|this, _: &ZoomFitWidth, _, cx| { this.zoom_fit_width(cx); }))
+            .on_action(cx.listener(|this, _: &ToolSelect, _, cx| { this.set_tool(PdfTool::Select, cx); }))
+            .on_action(cx.listener(|this, _: &ToolPan, _, cx| { this.set_tool(PdfTool::Pan, cx); }))
+            .on_action(cx.listener(|this, _: &ToolHighlight, _, cx| { this.set_tool(PdfTool::Highlight, cx); }))
+            .on_action(cx.listener(|this, _: &ToolInk, _, cx| { this.set_tool(PdfTool::Ink, cx); }))
+            .on_action(cx.listener(|this, _: &ToolNote, _, cx| { this.set_tool(PdfTool::Note, cx); }))
+            .on_action(cx.listener(|this, _: &ToolTextSelect, _, cx| { this.set_tool(PdfTool::TextSelect, cx); }))
+            .on_action(cx.listener(|this, _: &AddHighlight, _, cx| {}))
+            .on_action(cx.listener(|this, _: &AddInk, _, cx| {}))
+            .on_action(cx.listener(|this, _: &AddNote, _, cx| {}))
+            .on_action(cx.listener(|this, _: &DeleteAnnotation, _, cx| { this.delete_selected_annotation(cx); }))
+            .on_action(cx.listener(|this, _: &ClearAnnotations, _, cx| { this.clear_annotations(cx); }))
+            .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| { this.toggle_sidebar(cx); }))
+            .on_action(cx.listener(|this, _: &RotateLeft, _, cx| { this.rotate_page(-90, cx); }))
+            .on_action(cx.listener(|this, _: &RotateRight, _, cx| { this.rotate_page(90, cx); }))
+            .on_action(cx.listener(|this, _: &Save, _, cx| { this.save(cx); }))
+            .on_action(cx.listener(|this, _: &SaveAs, _, cx| { this.save_as(cx); }))
+            .on_action(cx.listener(|this, _: &core_actions::Undo, _, _| { this.undo(); }))
+            .on_action(cx.listener(|this, _: &core_actions::Redo, _, _| { this.redo(); }))
+            .on_action(cx.listener(|this, _: &core_actions::Copy, _, cx| { this.copy(cx); }))
             .child(
                 div().h(px(38.0)).bg(theme.bg_ribbon),
             )
@@ -523,17 +580,56 @@ impl Render for PdfEditor {
                 div()
                     .h(px(76.0))
                     .bg(theme.bg_ribbon)
-                    .child(ribbon_groups(self.ribbon_spec(theme), theme, theme.accent_pdf)),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(theme.text_primary)
+                                    .child("PDF Editor"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.text_muted)
+                                    .child("Ribbon placeholder"),
+                            ),
+                    ),
             )
             .child(
                 div()
                     .flex_1()
                     .relative()
                     .overflow_hidden()
-                    .bg(theme.canvas_backdrop)
-                    .child(PageViewport {
-                        editor: self.state.clone(),
-                    }),
+                    .bg(theme.bg_canvas_backdrop)
+                    .child(
+                        div()
+                            .relative()
+                            .size_full()
+                            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_mouse_move(cx.listener(Self::on_mouse_move))
+                            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                            .child(
+                                gpui::canvas(
+                                    move |_, _, _| {
+                                        // Setup function - return snapshot for paint function
+                                        snapshot.clone()
+                                    },
+                                    move |bounds, paint_data, window, cx| {
+                                        // Paint function
+                                        let snapshot = paint_data;
+                                        draw_page_viewport_from_snapshot(window, &snapshot, bounds, cx);
+                                    },
+                                )
+                                .size_full()
+                            ),
+                    ),
             )
             .child(
                 div()
@@ -542,56 +638,291 @@ impl Render for PdfEditor {
                     .border_t(px(1.0))
                     .border_color(theme.border_subtle)
                     .child(status_bar(
-                        office_core::StatusSpec {
-                            left: format!(
+                        &office_core::StatusSpec {
+                            primary: format!(
                                 "Page {} of {}  •  {}%",
                                 state.model.current_page + 1,
                                 state.page_count(),
                                 (state.model.zoom * 100.0) as u32
                             ),
-                            right: "".to_string(),
+                            secondary: "".to_string(),
+                            zoom_percent: (state.model.zoom * 100.0) as u32,
+                            show_zoom: true,
                         },
                         office_core::DocKind::Pdf,
-                        theme,
+                        &theme,
                     )),
             )
     }
 }
 
-/// Page viewport canvas.
-struct PageViewport {
-    editor: Entity<PdfEditorState>,
+/// Draw the page viewport from a snapshot.
+fn draw_page_viewport_from_snapshot(
+    window: &mut gpui::Window,
+    snapshot: &PdfViewSnapshot,
+    bounds: gpui::Bounds<gpui::Pixels>,
+    cx: &mut gpui::App,
+) {
+    use gpui::{quad, Corners, Edges, BorderStyle, px, point, size, rgb, transparent_black};
+
+    let Some(page) = snapshot.document.page(snapshot.current_page) else {
+        return;
+    };
+
+    // Draw page backdrop
+    window.paint_quad(gpui::quad(
+        bounds,
+        Corners::default(),
+        rgb(0x2A2D34),
+        Edges::default(),
+        transparent_black(),
+        BorderStyle::Solid,
+    ));
+
+    let page_width_px = page.width * snapshot.zoom;
+    let page_height_px = page.height * snapshot.zoom;
+    let page_x = bounds.left() + px((f32::from(bounds.size.width) - page_width_px) / 2.0 - snapshot.scroll_offset.x);
+    let page_y = bounds.top() + px((f32::from(bounds.size.height) - page_height_px) / 2.0 - snapshot.scroll_offset.y);
+
+    // Drop shadow
+    let shadow_bounds = gpui::Bounds::new(
+        point(page_x + px(4.0), page_y + px(4.0)),
+        size(px(page_width_px), px(page_height_px)),
+    );
+    window.paint_quad(gpui::quad(
+        shadow_bounds,
+        gpui::Corners::default(),
+        rgb(0x00000033),
+        gpui::Edges::default(),
+        transparent_black(),
+        gpui::BorderStyle::Solid,
+    ));
+
+    // Page background
+    let page_bounds = gpui::Bounds::new(point(page_x, page_y), size(px(page_width_px), px(page_height_px)));
+    window.paint_quad(gpui::quad(
+        page_bounds,
+        gpui::Corners::default(),
+        rgb(0xFFFFFF),
+        gpui::Edges::all(px(1.0)),
+        rgb(0xCCCCCC),
+        gpui::BorderStyle::Solid,
+    ));
+
+    // Draw annotations overlay
+    for annotation in &snapshot.annotations {
+        if annotation.page() == snapshot.current_page {
+            draw_annotation_overlay(window, annotation, snapshot.zoom, page_height_px, page_x, page_y);
+        }
+    }
+
+    // Draw active tool preview
+    draw_tool_preview(window, snapshot, page_x, page_y, page_height_px);
 }
 
-impl Render for PageViewport {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editor = self.editor.read(cx);
-        let bounds = window.bounds();
+fn draw_annotation_overlay(
+    window: &mut gpui::Window,
+    annotation: &PdfAnnotation,
+    zoom: f32,
+    page_height_px: f32,
+    page_x: gpui::Pixels,
+    page_y: gpui::Pixels,
+) {
+    use gpui::{PathBuilder, quad, Corners, Edges, BorderStyle, px, point, size, rgb, hsla, transparent_black};
 
-        div()
-            .relative()
-            .size_full()
-            .child(
-                gpui::canvas(
-                    move |bounds, window, cx| {
-                        let editor = self.editor.read(cx);
-                        draw_page_viewport(window, &editor, bounds, cx);
-                    },
-                    |_, _, _| {},
-                )
-                .size_full()
-            )
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
-            .on_double_click(cx.listener(Self::on_double_click))
+    match annotation {
+        PdfAnnotation::Highlight { rects, color, .. } => {
+            let highlight_color = hsla(
+                (color.r as f32 * 0.35 + 255.0 * 0.65) / 255.0,
+                (color.g as f32 * 0.35 + 255.0 * 0.65) / 255.0,
+                (color.b as f32 * 0.35 + 255.0 * 0.65) / 255.0,
+                1.0,
+            );
+            for rect in rects {
+                let x = page_x + px(rect.x * zoom);
+                let y = page_y + px(page_height_px - rect.bottom() * zoom);
+                let w = px(rect.width * zoom);
+                let h = px(rect.height * zoom);
+                window.paint_quad(gpui::quad(
+                    gpui::Bounds::new(point(x, y), size(w, h)),
+                    Corners::default(),
+                    highlight_color,
+                    Edges::default(),
+                    transparent_black(),
+                    gpui::BorderStyle::Solid,
+                ));
+            }
+        }
+        PdfAnnotation::Ink { points, color, width, .. } => {
+            if points.len() < 2 {
+                return;
+            }
+            let mut builder = PathBuilder::stroke(px((width * zoom).max(1.0)));
+            for (i, p) in points.iter().enumerate() {
+                let x = page_x + px(p.x * zoom);
+                let y = page_y + px(page_height_px - p.y * zoom);
+                if i == 0 {
+                    builder.move_to(point(x, y));
+                } else {
+                    builder.line_to(point(x, y));
+                }
+            }
+            if let Ok(path) = builder.build() {
+                window.paint_path(path, hsla(
+                    color.r as f32 / 255.0,
+                    color.g as f32 / 255.0,
+                    color.b as f32 / 255.0,
+                    1.0,
+                ));
+            }
+        }
+        PdfAnnotation::Note { position, color, .. } => {
+            let x = page_x + px(position.x * zoom);
+            let y = page_y + px(page_height_px - position.y * zoom);
+            let w = px(18.0 * zoom);
+            let h = px(18.0 * zoom);
+            window.paint_quad(gpui::quad(
+                gpui::Bounds::new(point(x, y), size(w, h)),
+                Corners::default(),
+                hsla(
+                    color.r as f32 / 255.0,
+                    color.g as f32 / 255.0,
+                    color.b as f32 / 255.0,
+                    1.0,
+                ),
+                Edges::all(px(1.0)),
+                hsla(0.0, 0.0, 0.0, 1.0),
+                gpui::BorderStyle::Solid,
+            ));
+        }
     }
 }
 
-impl PageViewport {
+fn draw_tool_preview(
+    window: &mut gpui::Window,
+    snapshot: &PdfViewSnapshot,
+    page_x: gpui::Pixels,
+    page_y: gpui::Pixels,
+    page_height_px: f32,
+) {
+    use gpui::{PathBuilder, quad, Corners, Edges, BorderStyle, px, point, size, rgb, hsla};
+
+    if let Some((start, rect)) = snapshot.active_highlight {
+        let highlight_color = hsla(1.0, 1.0, 0.0, 1.0);
+        let x = page_x + px(rect.x * snapshot.zoom);
+        let y = page_y + px(page_height_px - rect.bottom() * snapshot.zoom);
+        let w = px(rect.width * snapshot.zoom);
+        let h = px(rect.height * snapshot.zoom);
+        window.paint_quad(gpui::quad(
+            gpui::Bounds::new(point(x, y), size(w, h)),
+            Corners::default(),
+            highlight_color,
+            Edges::all(px(1.0)),
+            hsla(1.0, 0.78, 0.0, 1.0),
+            gpui::BorderStyle::Dashed,
+        ));
+    }
+
+    if let Some(points) = &snapshot.active_ink {
+        if points.len() >= 2 {
+            let mut builder = PathBuilder::stroke(px(2.0));
+            for (i, p) in points.iter().enumerate() {
+                let x = page_x + px(p.x * snapshot.zoom);
+                let y = page_y + px(page_height_px - p.y * snapshot.zoom);
+                if i == 0 {
+                    builder.move_to(point(x, y));
+                } else {
+                    builder.line_to(point(x, y));
+                }
+            }
+            if let Ok(path) = builder.build() {
+                window.paint_path(path, hsla(0.0, 0.0, 1.0, 1.0));
+            }
+        }
+    }
+
+    if let Some(pos) = snapshot.pending_note {
+        let x = page_x + px(pos.x * snapshot.zoom);
+        let y = page_y + px(page_height_px - pos.y * snapshot.zoom);
+        let w = px(18.0 * snapshot.zoom);
+        let h = px(18.0 * snapshot.zoom);
+        window.paint_quad(gpui::quad(
+            gpui::Bounds::new(point(x, y), size(w, h)),
+            Corners::default(),
+            hsla(1.0, 1.0, 0.0, 1.0),
+            Edges::all(px(2.0)),
+            hsla(0.0, 0.0, 0.0, 1.0),
+            gpui::BorderStyle::Dashed,
+        ));
+    }
+}
+
+/// Extract text in a given rectangle on the current page.
+fn extract_text_in_rect(editor: &PdfEditorState, rect: DocRect) -> String {
+    let Some(page) = editor.model.current_page_ref() else {
+        return String::new();
+    };
+
+    let mut text = String::new();
+    for item in &page.items {
+        if let office_io::pdf::PdfItem::Text(t) = item {
+            let item_rect = DocRect::new(t.x, t.y - t.size, t.text.len() as f32 * t.size * 0.5, t.size * 1.5);
+            if rect_intersects(item_rect, rect) {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                text.push_str(&t.text);
+            }
+        }
+    }
+    text
+}
+
+fn rect_intersects(a: DocRect, b: DocRect) -> bool {
+    a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y
+}
+
+impl PdfEditor {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = event.keystroke.key.as_str();
+        let modifiers = event.keystroke.modifiers;
+        let is_ctrl = modifiers.secondary();
+        let is_shift = modifiers.shift;
+
+        match key {
+            "pagedown" => self.next_page(cx),
+            "pageup" => self.prev_page(cx),
+            "home" => self.first_page(cx),
+            "end" => self.last_page(cx),
+            "=" | "+" if is_ctrl => self.zoom_in(cx),
+            "-" if is_ctrl => self.zoom_out(cx),
+            "0" if is_ctrl => self.zoom_reset(cx),
+            "1" if is_ctrl => self.zoom_fit_page(cx),
+            "2" if is_ctrl => self.zoom_fit_width(cx),
+            "v" if is_ctrl => window.dispatch_action(Box::new(core_actions::Paste), cx),
+            "c" if is_ctrl => window.dispatch_action(Box::new(core_actions::Copy), cx),
+            "z" if is_ctrl => window.dispatch_action(Box::new(core_actions::Undo), cx),
+            "y" if is_ctrl => window.dispatch_action(Box::new(core_actions::Redo), cx),
+            "s" if is_ctrl && is_shift => self.save_as(cx),
+            "s" if is_ctrl => self.save(cx),
+            "f4" => self.toggle_sidebar(cx),
+            "f11" => window.dispatch_action(Box::new(EnterFullscreen), cx),
+            "delete" => self.delete_selected_annotation(cx),
+            "left" if is_ctrl && is_shift => self.rotate_page(-90, cx),
+            "right" if is_ctrl && is_shift => self.rotate_page(90, cx),
+            "escape" => {
+                self.set_tool(PdfTool::Select, cx);
+                self.state.update(cx, |e, cx| {
+                    e.text_selection = None;
+                    cx.notify();
+                });
+            }
+            _ => {}
+        }
+    }
+
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let mut editor = self.editor.update(cx);
+        let mut editor = self.state.update(cx);
         let bounds = window.bounds();
         let pos = DocPoint::new(
             (event.position.x.into_raw() - bounds.left().into_raw() + editor.model.scroll_offset.x) / editor.model.zoom,
@@ -622,7 +953,7 @@ impl PageViewport {
     }
 
     fn on_mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let mut editor = self.editor.update(cx);
+        let mut editor = self.state.update(cx);
         let bounds = window.bounds();
         let pos = DocPoint::new(
             (event.position.x.into_raw() - bounds.left().into_raw() + editor.model.scroll_offset.x) / editor.model.zoom,
@@ -684,7 +1015,7 @@ impl PageViewport {
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let mut editor = self.editor.update(cx);
+        let mut editor = self.state.update(cx);
         let bounds = window.bounds();
         let pos = DocPoint::new(
             (event.position.x.into_raw() - bounds.left().into_raw() + editor.model.scroll_offset.x) / editor.model.zoom,
@@ -716,7 +1047,7 @@ impl PageViewport {
     }
 
     fn on_scroll_wheel(&mut self, event: &gpui::ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let mut editor = self.editor.update(cx);
+        let mut editor = self.state.update(cx);
         let (dx, dy) = match event.delta {
             gpui::ScrollDelta::Pixels(delta) => (f32::from(delta.x), f32::from(delta.y)),
             gpui::ScrollDelta::Lines(delta) => (delta.x * 32.0, delta.y * 32.0),
@@ -735,329 +1066,8 @@ impl PageViewport {
     }
 
     fn on_double_click(&mut self, _event: &ClickEvent, _window: &mut Window, cx: &mut Context<Self>) {
-        let mut editor = self.editor.update(cx);
+        let mut editor = self.state.update(cx);
         cx.notify();
-    }
-}
-
-/// Extract text in a given rectangle on the current page.
-fn extract_text_in_rect(editor: &PdfEditorState, rect: DocRect) -> String {
-    let Some(page) = editor.model.current_page_ref() else {
-        return String::new();
-    };
-
-    let mut text = String::new();
-    for item in &page.items {
-        if let office_io::pdf::PdfItem::Text(t) = item {
-            let item_rect = DocRect::new(t.x, t.y - t.size, t.text.len() as f32 * t.size * 0.5, t.size * 1.5);
-            if rect_intersects(item_rect, rect) {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
-                text.push_str(&t.text);
-            }
-        }
-    }
-    text
-}
-
-fn rect_intersects(a: DocRect, b: DocRect) -> bool {
-    a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y
-}
-
-/// Draw the page viewport (visible portion of current page).
-fn draw_page_viewport(
-    window: &mut gpui::Window,
-    state: &PdfEditorState,
-    bounds: gpui::Bounds<gpui::Pixels>,
-    cx: &mut gpui::App,
-) {
-    use gpui::{quad, Corners, Edges, BorderStyle, px, point, size, rgb, transparent_black};
-
-    let Some(page) = state.model.current_page_ref() else {
-        return;
-    };
-
-    // Draw page backdrop
-    window.paint_quad(gpui::quad(
-        bounds,
-        Corners::default(),
-        rgb(0x2A2D34),
-        Edges::default(),
-        transparent_black(),
-        BorderStyle::Solid,
-    ));
-
-    let page_width_px = page.width * state.model.zoom;
-    let page_height_px = page.height * state.model.zoom;
-    let page_x = bounds.left() + px((f32::from(bounds.size.width) - page_width_px) / 2.0 - state.model.scroll_offset.x);
-    let page_y = bounds.top() + px((f32::from(bounds.size.height) - page_height_px) / 2.0 - state.model.scroll_offset.y);
-
-    // Drop shadow
-    let shadow_bounds = gpui::Bounds::new(
-        point(page_x + px(4.0), page_y + px(4.0)),
-        size(px(page_width_px), px(page_height_px)),
-    );
-    window.paint_quad(gpui::quad(
-        shadow_bounds,
-        gpui::Corners::default(),
-        rgb(0x00000033),
-        gpui::Edges::default(),
-        transparent_black(),
-        gpui::BorderStyle::Solid,
-    ));
-
-    // Page background
-    let page_bounds = gpui::Bounds::new(point(page_x, page_y), size(px(page_width_px), px(page_height_px)));
-    window.paint_quad(gpui::quad(
-        page_bounds,
-        gpui::Corners::default(),
-        rgb(0xFFFFFF),
-        gpui::Edges::all(px(1.0)),
-        rgb(0xCCCCCC),
-        gpui::BorderStyle::Solid,
-    ));
-
-    // Draw annotations overlay
-    for annotation in state.annotations_for_page(state.model.current_page) {
-        draw_annotation_overlay(window, annotation, state.model.zoom, page_height_px, page_x, page_y);
-    }
-
-    // Draw active tool preview
-    draw_tool_preview(window, state, page_x, page_y, page_height_px);
-}
-
-fn draw_annotation_overlay(
-    window: &mut gpui::Window,
-    annotation: &PdfAnnotation,
-    zoom: f32,
-    page_height_px: f32,
-    page_x: gpui::Pixels,
-    page_y: gpui::Pixels,
-) {
-    use gpui::{PathBuilder, quad, Corners, Edges, BorderStyle, px, point, size, rgb, hsla, transparent_black};
-
-    match annotation {
-        PdfAnnotation::Highlight { rects, color, .. } => {
-            let highlight_color = hsla(
-                (color.r as f32 * 0.35 + 255.0 * 0.65) / 255.0,
-                (color.g as f32 * 0.35 + 255.0 * 0.65) / 255.0,
-                (color.b as f32 * 0.35 + 255.0 * 0.65) / 255.0,
-                1.0,
-            );
-            for rect in rects {
-                let x = page_x + px(rect.x * zoom);
-                let y = page_y + px(page_height_px - rect.bottom() * zoom);
-                let w = px(rect.width * zoom);
-                let h = px(rect.height * zoom);
-                window.paint_quad(quad(
-                    gpui::Bounds::new(point(x, y), size(w, h)),
-                    Corners::default(),
-                    highlight_color,
-                    Edges::default(),
-                    transparent_black(),
-                    BorderStyle::Solid,
-                ));
-            }
-        }
-        PdfAnnotation::Ink { points, color, width, .. } => {
-            if points.len() < 2 {
-                return;
-            }
-            let mut builder = PathBuilder::stroke(px((width * zoom).max(1.0)));
-            for (i, p) in points.iter().enumerate() {
-                let x = page_x + px(p.x * zoom);
-                let y = page_y + px(page_height_px - p.y * zoom);
-                if i == 0 {
-                    builder.move_to(point(x, y));
-                } else {
-                    builder.line_to(point(x, y));
-                }
-            }
-            if let Ok(path) = builder.build() {
-                window.paint_path(path, hsla(
-                    color.r as f32 / 255.0,
-                    color.g as f32 / 255.0,
-                    color.b as f32 / 255.0,
-                    1.0,
-                ));
-            }
-        }
-        PdfAnnotation::Note { position, color, .. } => {
-            let x = page_x + px(position.x * zoom);
-            let y = page_y + px(page_height_px - position.y * zoom);
-            let w = px(18.0 * zoom);
-            let h = px(18.0 * zoom);
-            window.paint_quad(quad(
-                gpui::Bounds::new(point(x, y), size(w, h)),
-                Corners::default(),
-                hsla(
-                    color.r as f32 / 255.0,
-                    color.g as f32 / 255.0,
-                    color.b as f32 / 255.0,
-                    1.0,
-                ),
-                Edges::all(px(1.0)),
-                hsla(0.0, 0.0, 0.0, 1.0),
-                BorderStyle::Solid,
-            ));
-        }
-    }
-}
-
-fn draw_tool_preview(
-    window: &mut gpui::Window,
-    state: &PdfEditorState,
-    page_x: gpui::Pixels,
-    page_y: gpui::Pixels,
-    page_height_px: f32,
-) {
-    use gpui::{PathBuilder, quad, Corners, Edges, BorderStyle, px, point, size, rgb, hsla};
-
-    if let Some((start, rect)) = state.active_highlight {
-        let highlight_color = hsla(1.0, 1.0, 0.0, 1.0);
-        let x = page_x + px(rect.x * state.model.zoom);
-        let y = page_y + px(page_height_px - rect.bottom() * state.model.zoom);
-        let w = px(rect.width * state.model.zoom);
-        let h = px(rect.height * state.model.zoom);
-        window.paint_quad(quad(
-            gpui::Bounds::new(point(x, y), size(w, h)),
-            Corners::default(),
-            highlight_color,
-            Edges::all(px(1.0)),
-            hsla(1.0, 0.78, 0.0, 1.0),
-            BorderStyle::Dashed,
-        ));
-    }
-
-    if let Some(points) = &state.active_ink {
-        if points.len() >= 2 {
-            let mut builder = PathBuilder::stroke(px(2.0));
-            for (i, p) in points.iter().enumerate() {
-                let x = page_x + px(p.x * state.model.zoom);
-                let y = page_y + px(page_height_px - p.y * state.model.zoom);
-                if i == 0 {
-                    builder.move_to(point(x, y));
-                } else {
-                    builder.line_to(point(x, y));
-                }
-            }
-            if let Ok(path) = builder.build() {
-                window.paint_path(path, hsla(0.0, 0.0, 1.0, 1.0));
-            }
-        }
-    }
-
-    if let Some(pos) = state.pending_note {
-        let x = page_x + px(pos.x * state.model.zoom);
-        let y = page_y + px(page_height_px - pos.y * state.model.zoom);
-        let w = px(18.0 * state.model.zoom);
-        let h = px(18.0 * state.model.zoom);
-        window.paint_quad(quad(
-            gpui::Bounds::new(point(x, y), size(w, h)),
-            Corners::default(),
-            hsla(1.0, 1.0, 0.0, 1.0),
-            Edges::all(px(2.0)),
-            hsla(0.0, 0.0, 0.0, 1.0),
-            BorderStyle::Dashed,
-        ));
-    }
-}
-
-impl PdfEditor {
-    fn on_action(&mut self, action: &gpui::Action, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(_) = action.downcast_ref::<NextPage>() {
-            self.next_page(cx);
-        } else if let Some(_) = action.downcast_ref::<PrevPage>() {
-            self.prev_page(cx);
-        } else if let Some(_) = action.downcast_ref::<FirstPage>() {
-            self.first_page(cx);
-        } else if let Some(_) = action.downcast_ref::<LastPage>() {
-            self.last_page(cx);
-        } else if let Some(_) = action.downcast_ref::<ZoomIn>() {
-            self.zoom_in(cx);
-        } else if let Some(_) = action.downcast_ref::<ZoomOut>() {
-            self.zoom_out(cx);
-        } else if let Some(_) = action.downcast_ref::<ZoomReset>() {
-            self.zoom_reset(cx);
-        } else if let Some(_) = action.downcast_ref::<ZoomFitPage>() {
-            self.zoom_fit_page(window, cx);
-        } else if let Some(_) = action.downcast_ref::<ZoomFitWidth>() {
-            self.zoom_fit_width(window, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolSelect>() {
-            self.set_tool(PdfTool::Select, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolPan>() {
-            self.set_tool(PdfTool::Pan, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolHighlight>() {
-            self.set_tool(PdfTool::Highlight, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolInk>() {
-            self.set_tool(PdfTool::Ink, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolNote>() {
-            self.set_tool(PdfTool::Note, cx);
-        } else if let Some(_) = action.downcast_ref::<ToolTextSelect>() {
-            self.set_tool(PdfTool::TextSelect, cx);
-        } else if let Some(_) = action.downcast_ref::<AddHighlight>() {}
-        else if let Some(_) = action.downcast_ref::<AddInk>() {}
-        else if let Some(_) = action.downcast_ref::<AddNote>() {}
-        else if let Some(_) = action.downcast_ref::<DeleteAnnotation>() {
-            self.delete_selected_annotation(cx);
-        } else if let Some(_) = action.downcast_ref::<ClearAnnotations>() {
-            self.clear_annotations(cx);
-        } else if let Some(_) = action.downcast_ref::<ToggleSidebar>() {
-            self.toggle_sidebar(cx);
-        } else if let Some(_) = action.downcast_ref::<RotateLeft>() {
-            self.rotate_page(-90, cx);
-        } else if let Some(_) = action.downcast_ref::<RotateRight>() {
-            self.rotate_page(90, cx);
-        } else if let Some(_) = action.downcast_ref::<Save>() {
-            self.save(cx);
-        } else if let Some(_) = action.downcast_ref::<SaveAs>() {
-            self.save_as(cx);
-        } else if let Some(_) = action.downcast_ref::<core_actions::Undo>() {
-            self.undo(cx);
-        } else if let Some(_) = action.downcast_ref::<core_actions::Redo>() {
-            self.redo(cx);
-        } else if let Some(_) = action.downcast_ref::<core_actions::Copy>() {
-            self.copy(cx);
-        }
-    }
-
-    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let key = event.keystroke.key.as_str();
-        let modifiers = event.keystroke.modifiers;
-        let is_ctrl = modifiers.secondary();
-        let is_shift = modifiers.shift;
-
-        match key {
-            "pagedown" => self.next_page(cx),
-            "pageup" => self.prev_page(cx),
-            "home" => self.first_page(cx),
-            "end" => self.last_page(cx),
-            "=" | "+" if is_ctrl => self.zoom_in(cx),
-            "-" if is_ctrl => self.zoom_out(cx),
-            "0" if is_ctrl => self.zoom_reset(cx),
-            "1" if is_ctrl => self.zoom_fit_page(window, cx),
-            "2" if is_ctrl => self.zoom_fit_width(window, cx),
-            "v" if is_ctrl => window.dispatch_action(Box::new(core_actions::Paste), cx),
-            "c" if is_ctrl => window.dispatch_action(Box::new(core_actions::Copy), cx),
-            "z" if is_ctrl => window.dispatch_action(Box::new(core_actions::Undo), cx),
-            "y" if is_ctrl => window.dispatch_action(Box::new(core_actions::Redo), cx),
-            "s" if is_ctrl && is_shift => self.save_as(cx),
-            "s" if is_ctrl => self.save(cx),
-            "f4" => self.toggle_sidebar(cx),
-            "f11" => window.dispatch_action(Box::new(EnterFullscreen), cx),
-            "delete" => self.delete_selected_annotation(cx),
-            "left" if is_ctrl && is_shift => self.rotate_page(-90, cx),
-            "right" if is_ctrl && is_shift => self.rotate_page(90, cx),
-            "escape" => {
-                self.set_tool(PdfTool::Select, cx);
-                self.state.update(cx, |e, cx| {
-                    e.text_selection = None;
-                    cx.notify();
-                });
-            }
-            _ => {}
-        }
     }
 
     fn next_page(&self, cx: &mut Context<Self>) {
@@ -1117,19 +1127,17 @@ impl PdfEditor {
         });
     }
 
-    fn zoom_fit_page(&self, window: &Window, cx: &mut Context<Self>) {
-        let bounds = window.bounds();
-        let viewport_size = DocSize::new(f32::from(bounds.size.width), f32::from(bounds.size.height));
+    fn zoom_fit_page(&self, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
+            let viewport_size = state.model.viewport_size;
             state.set_zoom_fit_page(viewport_size);
             cx.notify();
         });
     }
 
-    fn zoom_fit_width(&self, window: &Window, cx: &mut Context<Self>) {
-        let bounds = window.bounds();
+    fn zoom_fit_width(&self, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
-            state.set_zoom_fit_width(f32::from(bounds.size.width));
+            state.set_zoom_fit_width(state.model.viewport_size.width);
             cx.notify();
         });
     }

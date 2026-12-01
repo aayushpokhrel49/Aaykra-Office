@@ -4,4 +4,4 @@ mod editor;
 mod actions;
 
 pub use editor::PdfEditor;
-pub use editor::{PdfEditorState, PdfEditorConfig, PdfTool};
+pub use editor::{PdfEditorState, PdfEditorConfig, PdfTool, PdfEditorModel};
