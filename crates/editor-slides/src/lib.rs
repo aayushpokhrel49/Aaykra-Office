@@ -8,8 +8,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, BorderStyle, Bounds, Context, Corners, Edges, FocusHandle, Focusable, Hsla, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, SharedString,
+    App, BorderStyle, Bounds, Context, Corners, Edges, FocusHandle, Focusable, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render,
     Task, Window, canvas, div, point, prelude::*, px, quad, size,
 };
 use office_canvas::{
@@ -27,7 +27,6 @@ use office_core::{
     ToggleSidebar, Underline, DecreaseFontSize, ZoomIn, ZoomOut, ZoomReset,
 };
 use office_io::IoError;
-use office_ui::ActiveTheme;
 
 const THUMB_WIDTH: f32 = 132.0;
 const THUMB_HEIGHT: f32 = 74.0;

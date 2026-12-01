@@ -1,16 +1,22 @@
-use gpui::{App, Application, Bounds, Context, Window, WindowBounds, WindowOptions, div, prelude::*, px, rgb, size};
+mod workspace;
 
-struct Root;
+use std::path::PathBuf;
 
-impl Render for Root {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(rgb(0x14161a)).text_color(rgb(0xffffff)).child("Aaykra Office")
-    }
-}
+use gpui::{App, AppContext, Application, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
+use office_core::ThemeMode;
+use office_ui::set_theme;
+
+use workspace::Workspace;
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let open_paths: Vec<PathBuf> = args.iter().map(PathBuf::from).collect();
+
     Application::new().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
+        // Default to light theme (the user can toggle with the theme button).
+        set_theme(cx, ThemeMode::Light);
+
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         if let Err(err) = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -20,7 +26,15 @@ fn main() {
                 }),
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| Root),
+            move |_window, cx: &mut App| {
+                let ws = cx.new(|cx| Workspace::new(cx));
+                // Open any files passed on the command line.
+                for path in open_paths {
+                    let ws_handle = ws.clone();
+                    ws_handle.update(cx, |ws, cx| ws.open_path(path, cx));
+                }
+                ws
+            },
         ) {
             eprintln!("failed to open window: {err}");
         }
