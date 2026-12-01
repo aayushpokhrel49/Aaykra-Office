@@ -118,6 +118,7 @@ struct StagePaint {
     selection: Vec<DocRect>,
     guides: bool,
     caret: Option<CaretPaint>,
+    marquee: Option<DocRect>,
 }
 
 struct CaretPaint {
@@ -422,7 +423,7 @@ impl SlidesEditor {
         let Some(source) = self.deck.slides.get(self.current).cloned() else {
             return;
         };
-        let mut clone = source;
+        let mut clone = source.clone();
         clone.id = self.deck.alloc_id();
         clone.elements.clear();
         for element in &source.elements {
@@ -604,10 +605,10 @@ impl SlidesEditor {
     }
 
     fn arrange(&mut self, front: bool, forward: bool) {
+        let selected = self.selection.clone();
         let Some(slide) = self.slide_mut() else {
             return;
         };
-        let selected = self.selection.clone();
         for id in selected {
             let Some(index) = slide.elements.iter().position(|element| element.id == id) else {
                 continue;
@@ -1120,6 +1121,34 @@ impl SlidesEditor {
         }
     }
 
+    /// Save deck to current file path.
+    fn save_document(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            let deck = self.deck.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_deck(&deck, office_core::FileFormat::Pptx);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(path, bytes);
+                }
+            }).detach();
+            self.dirty = false;
+        }
+    }
+
+    /// Export deck as PDF.
+    fn export_pdf(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            let pdf_path = path.with_extension("pdf");
+            let deck = self.deck.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_deck(&deck, office_core::FileFormat::Pdf);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(pdf_path, bytes);
+                }
+            }).detach();
+        }
+    }
+
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
         self.end_text_edit();
@@ -1151,10 +1180,12 @@ impl SlidesEditor {
         }
 
         if let Some(primary) = self.selection.first().copied() {
-            if let Some(element) = self.slide().and_then(|slide| slide.element(primary)) {
+            let deck_clone = self.deck.clone();
+            let element = self.slide().and_then(|slide| slide.element(primary)).cloned();
+            if let Some(element) = element {
                 let tolerance = HANDLE_SIZE / self.viewport.scale();
                 if let Some(handle) = handle_at(element.rect, point, tolerance) {
-                    self.drag_before = Some(self.deck.clone());
+                    self.drag_before = Some(deck_clone);
                     self.drag = DragMode::Resize {
                         handle,
                         start: point,
@@ -1571,7 +1602,7 @@ impl SlidesEditor {
                         .text_size(px(10.0))
                         .text_color(theme.text_secondary)
                         .child("Text")
-                        .child(format!("{size:.0} pt · {}", frame.align_label())),
+                        .child(format!("{size:.0} pt · {:?}", frame.align)),
                 );
             }
             body = body.child(
@@ -1786,7 +1817,7 @@ fn paint_thumbnail(
         Corners::all(px(3.0)),
         paint.background.to_hsla(),
         Edges::all(px(1.0)),
-        gpui::rgb(0x00000022).into(),
+        gpui::hsla(0.0, 0.0, 0.0, 0.13),
         BorderStyle::Solid,
     ));
     let options = PaintOptions {
@@ -2050,6 +2081,7 @@ impl Render for SlidesEditor {
         let slide_height = self.deck.size.height;
         let zoom = self.zoom;
         let presenting = self.presenting;
+        let show_guides = self.show_guides;
         let stage = canvas(
             move |bounds, _, _| {
                 let width = f32::from(bounds.size.width);
@@ -2079,8 +2111,9 @@ impl Render for SlidesEditor {
                     page_y,
                     scale,
                     selection,
-                    guides: self.show_guides && !presenting,
+                    guides: show_guides && !presenting,
                     caret,
+                    marquee,
                 }
             },
             paint_stage,
@@ -2160,6 +2193,14 @@ impl Render for SlidesEditor {
             }))
             .on_action(cx.listener(|this, _: &office_core::Redo, _, cx| {
                 SlidesEditor::redo(this);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &office_core::Save, _, cx| {
+                SlidesEditor::save_document(this, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &office_core::ExportPdf, _, cx| {
+                SlidesEditor::export_pdf(this, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &office_core::Cut, _, cx| {
@@ -2255,7 +2296,7 @@ impl Render for SlidesEditor {
             }))
             .on_action(cx.listener(|this, _: &SendBackward, _, cx| {
                 let before = this.deck.clone();
-                this.arrange(false, false);
+                this.arrange(false, true);
                 this.commit("Send backward", before);
                 cx.notify();
             }))
