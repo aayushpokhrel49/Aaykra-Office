@@ -6,10 +6,15 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
-office-core.workspace = true
+office-core = { workspace = true, features = ["gpui"] }
 office-canvas.workspace = true
 office-ui.workspace = true
 office-io.workspace = true
 lru.workspace = true
 smallvec.workspace = true
 image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+arboard = "3"
+thiserror.workspace = true
+tracing = "0.1"

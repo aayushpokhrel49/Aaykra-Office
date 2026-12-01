@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
-office-core.workspace = true
+office-core = { workspace = true, features = ["gpui"] }
 office-canvas.workspace = true
 office-ui.workspace = true
 office-io.workspace = true
