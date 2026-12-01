@@ -289,3 +289,6 @@ fn fit_size(width: f32, height: f32, max_width: f32, max_height: f32) -> (f32, f
     let scale = (max_width / width).min(max_height / height);
     (width * scale, height * scale)
 }
+
+#[cfg(test)]
+mod tests;

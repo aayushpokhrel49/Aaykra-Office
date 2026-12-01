@@ -185,13 +185,9 @@ impl<'a> Parser<'a> {
                     self.skip_whitespace();
                     if let Some(generation) = self.parse_unsigned() {
                         self.skip_whitespace();
-                        if self.data.get(self.pos) == Some(&b'R')
-                            && self
-                                .data
-                                .get(self.pos + 1)
-                                .map(|byte| byte.is_ascii_whitespace())
-                                .unwrap_or(true)
-                        {
+                        // `R` is unambiguous after two integers; the next
+                        // byte may be `]`, `/`, or EOF rather than whitespace.
+                        if self.data.get(self.pos) == Some(&b'R') {
                             self.pos += 1;
                             return Some(Value::Ref(int_value as u32, generation as u16));
                         }
@@ -566,9 +562,6 @@ fn collect_pages(
 
 fn content_bytes(document: &Document, contents: Option<&Value>) -> Vec<u8> {
     let Some(contents) = contents else {
-        return Vec::new();
-    };
-    let Some(contents) = document.resolve(contents) else {
         return Vec::new();
     };
     let mut out = Vec::new();

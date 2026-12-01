@@ -181,6 +181,7 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use office_core::{CellValue, NumberFormat};
 
     #[test]
     fn quoted_fields_round_trip() {
