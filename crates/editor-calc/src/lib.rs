@@ -26,6 +26,7 @@ use office_core::{
     RibbonGroup, RibbonIcon, RibbonSpec, RibbonTab, SelectAll, SortAscending, SortDescending,
     TextAlign, ToggleGridlines, ToggleSidebar, Underline, Undo, Redo, Workbook,
     ZoomIn, ZoomOut, ZoomReset, cell_ref, column_label, format_general,
+    actions as core_actions,
 };
 use office_core::history::ReplaceModel;
 use office_io::IoError;
@@ -631,6 +632,34 @@ impl CalcEditor {
             true
         } else {
             false
+        }
+    }
+
+    /// Save workbook to current file path.
+    fn save_document(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            let workbook = self.workbook.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_workbook(&workbook, office_core::FileFormat::Xlsx);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(path, bytes);
+                }
+            }).detach();
+            self.dirty = false;
+        }
+    }
+
+    /// Export workbook as PDF.
+    fn export_pdf(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            let pdf_path = path.with_extension("pdf");
+            let workbook = self.workbook.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_workbook(&workbook, office_core::FileFormat::Pdf);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(pdf_path, bytes);
+                }
+            }).detach();
         }
     }
 
@@ -2101,6 +2130,14 @@ impl Render for CalcEditor {
             }))
             .on_action(cx.listener(|this, _: &Redo, _, cx| {
                 this.redo();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &office_core::Save, _, cx| {
+                this.save_document(cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &office_core::ExportPdf, _, cx| {
+                this.export_pdf(cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &Cut, _, cx| {

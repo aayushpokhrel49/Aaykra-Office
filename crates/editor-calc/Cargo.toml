@@ -10,3 +10,5 @@ office-core = { workspace = true, features = ["gpui"] }
 office-ui.workspace = true
 office-io.workspace = true
 smallvec.workspace = true
+arboard = "3"
+thiserror.workspace = true

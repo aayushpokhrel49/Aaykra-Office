@@ -1611,11 +1611,13 @@ dependencies = [
 name = "editor-calc"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "gpui",
  "office-core",
  "office-io",
  "office-ui",
  "smallvec",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
