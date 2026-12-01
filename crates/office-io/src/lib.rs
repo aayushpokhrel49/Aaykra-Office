@@ -139,3 +139,49 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> IoResult<()> {
     std::fs::rename(&temp, path)?;
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// High-level PDF document operations
+// ---------------------------------------------------------------------------
+
+/// Merge whole PDF documents into one, preserving their original page content.
+pub fn merge_pdfs(documents: &[Vec<u8>]) -> IoResult<Vec<u8>> {
+    pdf::ops::merge_pdfs(documents)
+}
+
+/// Split a PDF into one single-page document per page.
+pub fn split_pdf(bytes: &[u8]) -> IoResult<Vec<Vec<u8>>> {
+    let count = pdf::PdfDocument::load(bytes)?.page_count();
+    (0..count)
+        .map(|index| pdf::ops::extract_pages(bytes, &[index]))
+        .collect()
+}
+
+/// Extract selected zero-based pages into a new PDF.
+pub fn extract_pdf_pages(bytes: &[u8], pages: &[usize]) -> IoResult<Vec<u8>> {
+    pdf::ops::extract_pages(bytes, pages)
+}
+
+/// Rotate one page by a multiple of 90 degrees.
+pub fn rotate_pdf_page(bytes: &[u8], page: usize, degrees: i32) -> IoResult<Vec<u8>> {
+    pdf::ops::rotate_page(bytes, page, degrees)
+}
+
+/// Remove zero-based pages from a PDF.
+pub fn delete_pdf_pages(bytes: &[u8], pages: &[usize]) -> IoResult<Vec<u8>> {
+    pdf::ops::delete_pages(bytes, pages)
+}
+
+/// Reorder pages using zero-based source indices.
+pub fn reorder_pdf_pages(bytes: &[u8], order: &[usize]) -> IoResult<Vec<u8>> {
+    pdf::ops::reorder_pages(bytes, order)
+}
+
+/// Extract plain text from every page.
+pub fn pdf_plain_text(bytes: &[u8]) -> IoResult<Vec<String>> {
+    Ok(pdf::PdfDocument::load(bytes)?
+        .pages
+        .iter()
+        .map(|page| page.plain_text())
+        .collect())
+}

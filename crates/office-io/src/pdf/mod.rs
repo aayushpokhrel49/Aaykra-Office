@@ -7,6 +7,7 @@
 
 pub mod export;
 pub mod fonts;
+pub mod ops;
 mod parser;
 pub mod writer;
 
@@ -196,6 +197,10 @@ impl PdfPage {
         }
         text
     }
+}
+
+pub(crate) fn normalize_rotation(degrees: i32) -> i32 {
+    degrees.rem_euclid(360)
 }
 
 pub fn blank_pdf_document(width: f32, height: f32) -> PdfDocument {
