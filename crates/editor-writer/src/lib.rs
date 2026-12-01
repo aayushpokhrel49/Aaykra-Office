@@ -16,6 +16,7 @@ use office_core::{
     RibbonTab, StylePatch, TextBlock, TextDocument, ToggleBullets, ToggleHighlight,
     ToggleNumbered, ToggleOrientation, TogglePageSize, ToggleSidebar, Underline, normalize_runs,
     apply_style_to_runs, runs_len,
+    actions as core_actions,
 };
 use office_core::history::ReplaceModel;
 use office_io::IoError;
@@ -651,6 +652,107 @@ impl WriterEditor {
         } else {
             false
         }
+    }
+
+    /// Copy selected text to system clipboard.
+    fn copy_selection(&mut self) {
+        if let Some((start, end)) = self.ordered_selection() {
+            let text = self.extract_text_range(start, end);
+            if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                let _ = clipboard.set_text(text);
+            }
+        }
+    }
+
+    /// Cut selected text to system clipboard.
+    fn cut_selection(&mut self) {
+        if let Some((start, end)) = self.ordered_selection() {
+            let text = self.extract_text_range(start, end);
+            let before = self.begin_snapshot();
+            if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                let _ = clipboard.set_text(text);
+            }
+            self.delete_selection_without_snapshot();
+            self.commit("Cut", before);
+        }
+    }
+
+    /// Paste text from system clipboard.
+    fn paste_text(&mut self) {
+        if let Ok(mut clipboard) = arboard::Clipboard::new() {
+            if let Ok(text) = clipboard.get_text() {
+                if !text.is_empty() {
+                    self.insert_text(&text);
+                }
+            }
+        }
+    }
+
+    /// Save document to current file path.
+    fn save_document(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            let document = self.document.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_writer(&document, office_core::FileFormat::Docx);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(path, bytes);
+                }
+            }).detach();
+            self.dirty = false;
+        }
+    }
+
+    /// Export document as PDF.
+    fn export_pdf(&mut self, cx: &mut Context<Self>) {
+        // In a real app, this would open a file dialog
+        // For now, export to same path with .pdf extension
+        if let Some(path) = self.path.clone() {
+            let pdf_path = path.with_extension("pdf");
+            let document = self.document.clone();
+            cx.background_executor().spawn(async move {
+                let bytes = office_io::save_writer(&document, office_core::FileFormat::Pdf);
+                if let Ok(bytes) = bytes {
+                    let _ = std::fs::write(pdf_path, bytes);
+                }
+            }).detach();
+        }
+    }
+
+    /// Insert a new paragraph at cursor position.
+    fn insert_paragraph(&mut self) {
+        self.insert_newline();
+    }
+
+    /// Insert a tab character at cursor position.
+    fn insert_tab(&mut self) {
+        self.insert_text("\t");
+    }
+
+    /// Find text in document (placeholder - would open a find dialog).
+    fn find_text(&mut self, _cx: &mut Context<Self>) {
+        // TODO: Implement find dialog
+    }
+
+    /// Extract text between two cursors.
+    fn extract_text_range(&self, start: Cursor, end: Cursor) -> String {
+        if start.block == end.block {
+            let block = &self.document.blocks[start.block];
+            return block.plain_text().get(start.offset..end.offset).unwrap_or_default().to_string();
+        }
+        let mut text = String::new();
+        for block_idx in start.block..=end.block {
+            let block = &self.document.blocks[block_idx];
+            let block_text = block.plain_text();
+            let start_off = if block_idx == start.block { start.offset } else { 0 };
+            let end_off = if block_idx == end.block { end.offset } else { block_text.len() };
+            if start_off < block_text.len() && end_off <= block_text.len() && start_off < end_off {
+                text.push_str(&block_text[start_off..end_off]);
+            }
+            if block_idx != end.block {
+                text.push('\n');
+            }
+        }
+        text
     }
 
     fn on_key_down(
@@ -1322,7 +1424,7 @@ impl Render for WriterEditor {
                 this.toggle_style(|style| style.underline, StylePatch { underline: Some(true), ..Default::default() });
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::Strikethrough, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::Strikethrough, _, cx| {
                 this.toggle_style(|style| style.strikethrough, StylePatch { strikethrough: Some(true), ..Default::default() });
                 cx.notify();
             }))
@@ -1401,24 +1503,56 @@ impl Render for WriterEditor {
                 this.sidebar = !this.sidebar;
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::ZoomIn, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::ZoomIn, _, cx| {
                 this.zoom = (this.zoom + 0.1).min(3.0);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::ZoomOut, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::ZoomOut, _, cx| {
                 this.zoom = (this.zoom - 0.1).max(0.35);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::ZoomReset, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::ZoomReset, _, cx| {
                 this.zoom = 1.0;
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::Undo, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::Undo, _, cx| {
                 this.undo();
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &office_core::Redo, _, cx| {
+            .on_action(cx.listener(|this, _: &core_actions::Redo, _, cx| {
                 this.redo();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::Save, _, cx| {
+                this.save_document(cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::ExportPdf, _, cx| {
+                this.export_pdf(cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::Cut, _, cx| {
+                this.cut_selection();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::Copy, _, cx| {
+                this.copy_selection();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::Paste, _, cx| {
+                this.paste_text();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::InsertParagraph, _, cx| {
+                this.insert_paragraph();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::InsertTab, _, cx| {
+                this.insert_tab();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &core_actions::Find, _, cx| {
+                this.find_text(cx);
                 cx.notify();
             }))
             .when_some(sidebar, |style, sidebar| style.child(sidebar))
