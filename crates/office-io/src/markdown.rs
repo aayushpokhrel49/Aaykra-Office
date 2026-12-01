@@ -18,7 +18,7 @@ pub fn parse(source: &str) -> TextDocument {
     let mut in_code = false;
     let mut code_fence = String::new();
 
-    let mut flush_paragraph = |paragraph: &mut Vec<String>, next_id: &mut u64, blocks: &mut Vec<TextBlock>| {
+    let flush_paragraph = |paragraph: &mut Vec<String>, next_id: &mut u64, blocks: &mut Vec<TextBlock>| {
         if paragraph.is_empty() {
             return;
         }

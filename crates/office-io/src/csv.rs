@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use office_core::{
-    Cell, CellValue, NumberFormat, Sheet, Workbook, DEFAULT_COL_WIDTH,
+    Cell, Sheet, Workbook, DEFAULT_COL_WIDTH,
 };
 
 pub fn read(bytes: &[u8]) -> crate::IoResult<Workbook> {
@@ -172,6 +172,8 @@ fn escape_field(value: &str) -> String {
 }
 
 /// A helper used by the Calc editor when pasting tab-separated clipboard data.
+/// Tab-separated import helper retained for the Android bridge.
+#[allow(dead_code)]
 pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
     parse_records(text, '\t')
 }

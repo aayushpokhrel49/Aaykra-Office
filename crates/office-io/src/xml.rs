@@ -53,6 +53,7 @@ pub fn attr(start: &BytesStart<'_>, name: &str) -> Option<String> {
     None
 }
 
+#[allow(dead_code)]
 pub fn attr_raw(start: &BytesStart<'_>, name: &str) -> Option<String> {
     let mut attributes = start.attributes();
     attributes.with_checks(false);
@@ -112,14 +113,17 @@ pub fn half_points_to_points(value: f32) -> f32 {
     value / 2.0
 }
 
+#[allow(dead_code)]
 pub fn points_to_half_points(value: f32) -> f32 {
     value * 2.0
 }
 
+#[allow(dead_code)]
 pub fn px_to_points(value: f32) -> f32 {
     value * 0.75
 }
 
+#[allow(dead_code)]
 pub fn points_to_px(value: f32) -> f32 {
     value / 0.75
 }

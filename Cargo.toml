@@ -10,6 +10,7 @@ members = [
     "crates/editor-slides",
     "crates/editor-pdf",
     "crates/office-app",
+    "crates/office-android",
 ]
 
 [workspace.package]
@@ -21,7 +22,7 @@ authors = ["Aaykra Office"]
 
 [workspace.dependencies]
 gpui = { version = "0.2.2", default-features = false, features = ["x11"] }
-office-core = { path = "crates/office-core" }
+office-core = { path = "crates/office-core", default-features = false }
 office-canvas = { path = "crates/office-canvas" }
 office-ui = { path = "crates/office-ui" }
 office-io = { path = "crates/office-io" }
@@ -37,6 +38,7 @@ dirs = "6"
 flate2 = "1"
 hayro = "0.9"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+jni = "0.21"
 lopdf = { version = "0.47", default-features = false }
 lru = "0.16"
 quick-xml = "0.37"
@@ -52,6 +54,17 @@ debug = 0
 incremental = true
 
 [profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.release.package."*"]
+opt-level = "s"
 debug = 0
 
 [patch.crates-io]

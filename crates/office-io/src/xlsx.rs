@@ -15,13 +15,6 @@ use quick_xml::events::Event;
 
 use crate::{IoError, IoResult, xml, zip_util};
 
-#[derive(Default)]
-struct SharedStrings {
-    strings: Vec<String>,
-    pending: Option<String>,
-    in_text: bool,
-}
-
 struct XfStyle {
     number_format: NumberFormat,
     bold: bool,

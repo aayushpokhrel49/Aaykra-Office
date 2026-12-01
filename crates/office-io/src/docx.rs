@@ -90,7 +90,6 @@ pub fn read(bytes: &[u8]) -> IoResult<TextDocument> {
     let mut blocks: Vec<TextBlock> = Vec::new();
     let mut next_id = 1u64;
     let mut draft: Option<ParagraphDraft> = None;
-    let mut in_para_props = false;
     let mut in_run_props = false;
     let mut in_deleted = false;
     let mut in_text = false;
@@ -111,7 +110,6 @@ pub fn read(bytes: &[u8]) -> IoResult<TextDocument> {
                     "p" => {
                         draft = Some(ParagraphDraft::default());
                     }
-                    "pPr" => in_para_props = true,
                     "rPr" => in_run_props = true,
                     "r" => {
                         if let Some(paragraph) = draft.as_mut() {
@@ -281,7 +279,6 @@ pub fn read(bytes: &[u8]) -> IoResult<TextDocument> {
                             next_id = next_id.saturating_add(1);
                         }
                     }
-                    "pPr" => in_para_props = false,
                     "rPr" => in_run_props = false,
                     "t" | "delText" => in_text = false,
                     "r" => {

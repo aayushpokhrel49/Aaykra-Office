@@ -1,0 +1,18 @@
+[package]
+name = "office-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "office_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+office-core = { workspace = true }
+office-io = { workspace = true }
+jni = "0.21"
+base64.workspace = true
+image.workspace = true
+serde_json.workspace = true

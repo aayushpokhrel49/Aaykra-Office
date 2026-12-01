@@ -28,9 +28,6 @@ struct ShapeDraft {
     text_align: TextAlign,
     vertical_align: VerticalAlign,
     has_text_body: bool,
-    in_line: bool,
-    in_text_props: bool,
-    paragraph: String,
 }
 
 impl ShapeDraft {

@@ -6,6 +6,6 @@ license.workspace = true
 
 [dependencies]
 gpui.workspace = true
-office-core.workspace = true
+office-core = { workspace = true, features = ["gpui"] }
 serde.workspace = true
 smallvec.workspace = true

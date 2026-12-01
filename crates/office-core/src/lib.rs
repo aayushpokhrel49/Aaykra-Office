@@ -4,28 +4,41 @@
 //! the global action vocabulary, shared editor traits, and the semantic theme.
 //! It deliberately has no knowledge of any individual editor crate.
 
-pub mod actions;
 pub mod color;
 pub mod document;
-pub mod editor;
+pub mod format;
 pub mod history;
-pub mod ribbon;
-pub mod theme;
 pub mod toast;
 
-pub use actions::*;
+#[cfg(feature = "gpui")]
+pub mod actions;
+#[cfg(feature = "gpui")]
+pub mod editor;
+#[cfg(feature = "gpui")]
+pub mod ribbon;
+#[cfg(feature = "gpui")]
+pub mod theme;
+
 pub use color::DocColor;
 pub use document::*;
-pub use editor::{DocKind, EditorStats, EditorView, FileFormat};
+pub use format::{DocKind, FileFormat};
 pub use history::{Command, CommandHistory};
+pub use toast::{Toast, ToastKind};
+
+#[cfg(feature = "gpui")]
+pub use actions::*;
+#[cfg(feature = "gpui")]
+pub use editor::{EditorStats, EditorView};
+#[cfg(feature = "gpui")]
 pub use ribbon::{
     RibbonButton, RibbonGroup, RibbonIcon, RibbonSpec, RibbonTab, StatusSpec,
 };
+#[cfg(feature = "gpui")]
 pub use theme::{Theme, ThemeMode};
-pub use toast::{Toast, ToastKind};
 
 /// The visual density of the application. Kept in one place so every pane
 /// shares the same chrome measurements.
+#[cfg(feature = "gpui")]
 pub mod metrics {
     use gpui::px;
 

@@ -262,7 +262,7 @@ fn paint_object(
             paint_rect(
                 window,
                 bounds,
-                px(bounds.size.height.min(bounds.size.width) * 0.5),
+                px(f32::from(bounds.size.height.min(bounds.size.width)) * 0.5),
                 object.fill,
                 object.stroke,
                 object.stroke_width,
@@ -299,7 +299,9 @@ fn paint_object(
                 window.paint_path(path, hsla(color));
             }
             if object.kind == ObjectKind::Arrow {
-                let angle = (to.y.0 - from.y.0).atan2(to.x.0 - from.x.0);
+                let dx = f32::from(to.x - from.x);
+                let dy = f32::from(to.y - from.y);
+                let angle = dy.atan2(dx);
                 let length = 14.0 * scale;
                 let left = point(
                     to.x - px(angle.cos() * length - angle.sin() * length * 0.5),
@@ -404,7 +406,7 @@ pub fn paint_selection(
     window.paint_quad(quad(
         Bounds::new(
             point(bounds.left() - px(1.0), bounds.top() - px(1.0)),
-            size(bounds.width() + px(2.0), bounds.height() + px(2.0)),
+            size(bounds.size.width + px(2.0), bounds.size.height + px(2.0)),
         ),
         Corners::default(),
         gpui::transparent_black(),

@@ -3,7 +3,7 @@
 
 use gpui::{Hsla, Rgba, rgba};
 
-use crate::editor::DocKind;
+use crate::format::DocKind;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemeMode {

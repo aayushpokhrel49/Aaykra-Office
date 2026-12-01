@@ -123,6 +123,7 @@ actions!(
         RedactTool,
         // Help / chrome
         ShowShortcuts,
+        Find,
         About,
     ]
 );

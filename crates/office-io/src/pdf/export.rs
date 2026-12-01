@@ -1,12 +1,12 @@
 //! Raster-free PDF exporters for Writer, Calc, Slides, and the PDF flattener.
 
 use office_core::{
-    BlockKind, CellValue, DocColor, DocPoint, DocRect, InlineRun, InlineStyle, Orientation,
+    BlockKind, CellValue, DocColor, DocPoint, DocRect, InlineRun, InlineStyle,
     PageSize, SlideElementKind, TextAlign, TextDocument, TextFrame, VerticalAlign, Workbook,
     SlideDeck,
 };
 
-use super::fonts::{PdfFontFace, measure_text};
+use super::fonts::PdfFontFace;
 use super::writer::{PdfOp, PdfPageContent, PdfWriter};
 use super::{PdfAnnotation, PdfDocument, PdfItem};
 use crate::{IoError, IoResult};
@@ -173,7 +173,6 @@ fn layout_runs(
                         width: chunk_width,
                         height: line_height,
                     });
-                    chunk_width = 0.0;
                     line_height = piece.size * 1.35;
                 }
                 chunk.push(ch);
@@ -212,7 +211,7 @@ fn layout_runs(
 pub fn writer_pdf(document: &TextDocument) -> IoResult<Vec<u8>> {
     let (page_width, page_height) = document.page.page_size_pt();
     let margins = document.page.margins;
-    let content_width = (page_width - margins.left - margins.right).max(24.0);
+    let _content_width = (page_width - margins.left - margins.right).max(24.0);
     let content_bottom = page_height - margins.bottom;
     let mut pages: Vec<PdfPageContent> = Vec::new();
     let mut page = PdfPageContent {
@@ -451,7 +450,7 @@ pub fn workbook_pdf(workbook: &Workbook) -> IoResult<Vec<u8>> {
                     height,
                     ops: Vec::new(),
                 };
-                let mut x = margin;
+                let x = margin;
                 let top = margin + 10.0;
                 let header_y = top + header_height;
                 let table_width: f32 = col_chunk.iter().map(|col| col_width(*col)).sum();

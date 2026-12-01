@@ -534,7 +534,6 @@ fn collect_pages(
     let source = object_id.map(|object| PageSource {
         object,
         dict: dict.clone(),
-        contents: contents.clone(),
     });
     let mut items = Vec::new();
     if let Ok(resources) = ResourceMap::build(document, &resources) {
@@ -543,7 +542,6 @@ fn collect_pages(
             resources,
             media_box[0],
             media_box[1],
-            width,
             height,
         );
         interpreter.run(&contents, 0);
@@ -1393,7 +1391,6 @@ impl GraphicsState {
 struct Interpreter<'a> {
     document: &'a Document,
     resources: ResourceMap,
-    width: f32,
     height: f32,
     state: GraphicsState,
     stack: Vec<GraphicsState>,
@@ -1414,13 +1411,11 @@ impl<'a> Interpreter<'a> {
         resources: ResourceMap,
         origin_x: f32,
         origin_y: f32,
-        width: f32,
         height: f32,
     ) -> Self {
         Self {
             document,
             resources,
-            width,
             height,
             state: GraphicsState::new(origin_x, origin_y),
             stack: Vec::new(),
@@ -1908,7 +1903,7 @@ enum Operand {
     String(Vec<u8>),
     Name(String),
     Array(Vec<Operand>),
-    Dict(Vec<Operand>),
+    Dict,
     Operator(String),
 }
 
@@ -1970,16 +1965,21 @@ fn parse_operand(data: &[u8], pos: &mut usize) -> Option<Operand> {
         }
         b'<' if data.get(*pos + 1) == Some(&b'<') => {
             *pos += 2;
-            let mut values = Vec::new();
-            loop {
-                skip_content_ws(data, pos);
-                if data.get(*pos..*pos + 2) == Some(b">>") {
+            let mut depth = 1usize;
+            while depth > 0 {
+                if data.get(*pos..*pos + 2) == Some(b"<<") {
+                    depth += 1;
                     *pos += 2;
+                } else if data.get(*pos..*pos + 2) == Some(b">>") {
+                    depth -= 1;
+                    *pos += 2;
+                } else if *pos < data.len() {
+                    *pos += 1;
+                } else {
                     break;
                 }
-                values.push(parse_operand(data, pos)?);
             }
-            Some(Operand::Dict(values))
+            Some(Operand::Dict)
         }
         b'/' => {
             *pos += 1;

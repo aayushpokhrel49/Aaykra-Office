@@ -1,7 +1,7 @@
 //! Global theme state. Every window shares one `Theme` instance, so switching
 //! the theme repaints the entire application at once.
 
-use gpui::{App, Global, WindowAppearance};
+use gpui::{App, BorrowAppContext, Global, WindowAppearance};
 use office_core::{Theme, ThemeMode};
 
 #[derive(Clone)]

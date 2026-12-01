@@ -4,6 +4,7 @@
 //! formats, so this small value type is the canonical document colour and is
 //! converted to GPUI's `Hsla` only at paint time.
 
+#[cfg(feature = "gpui")]
 use gpui::{Hsla, Rgba};
 use serde::{Deserialize, Serialize};
 
@@ -79,6 +80,7 @@ impl DocColor {
         Self { a: alpha, ..self }
     }
 
+    #[cfg(feature = "gpui")]
     pub fn to_hsla(self) -> Hsla {
         Hsla::from(Rgba {
             r: self.r as f32 / 255.0,
@@ -110,6 +112,7 @@ impl DocColor {
     }
 }
 
+#[cfg(feature = "gpui")]
 impl From<Hsla> for DocColor {
     fn from(value: Hsla) -> Self {
         let rgba = Rgba::from(value);

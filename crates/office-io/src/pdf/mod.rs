@@ -72,7 +72,6 @@ pub struct PdfImageRect {
 pub(crate) struct PageSource {
     pub object: (u32, u16),
     pub dict: parser::Value,
-    pub contents: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -250,7 +249,7 @@ pub fn images_to_pdf(images: &[(Vec<u8>, f32, f32)]) -> IoResult<Vec<u8>> {
     for (data, width, height) in images {
         let image = PdfImage {
             data: Arc::new(data.clone()),
-            format: PdfImageFormat::Jpeg,
+            format: detect_image_format(data),
         };
         let size = fit_size(*width, *height, 595.28, 841.89);
         pages.push(writer::PdfPageContent {
@@ -266,6 +265,16 @@ pub fn images_to_pdf(images: &[(Vec<u8>, f32, f32)]) -> IoResult<Vec<u8>> {
         return Err(IoError::Invalid("no images to export".to_string()));
     }
     writer.write_pages(&pages, "Images", "Aaykra Office")
+}
+
+fn detect_image_format(data: &[u8]) -> PdfImageFormat {
+    if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        PdfImageFormat::Jpeg
+    } else if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        PdfImageFormat::Png
+    } else {
+        PdfImageFormat::Raw
+    }
 }
 
 fn fit_size(width: f32, height: f32, max_width: f32, max_height: f32) -> (f32, f32) {

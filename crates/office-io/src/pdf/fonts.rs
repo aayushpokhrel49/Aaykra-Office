@@ -368,13 +368,13 @@ pub fn color_from_pdf(values: &[f32]) -> DocColor {
     let component = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
     match values {
         [gray] => DocColor::rgb(component(*gray), component(*gray), component(*gray)),
-        [r, g, b, ..] => DocColor::rgb(component(*r), component(*g), component(*b)),
         [c, m, y, k, ..] => {
             let r = (1.0 - c) * (1.0 - k);
             let g = (1.0 - m) * (1.0 - k);
             let b = (1.0 - y) * (1.0 - k);
             DocColor::rgb(component(r), component(g), component(b))
         }
+        [r, g, b, ..] => DocColor::rgb(component(*r), component(*g), component(*b)),
         _ => DocColor::BLACK,
     }
 }
